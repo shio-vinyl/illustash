@@ -66,7 +66,7 @@ Claude Code 通过 `CLAUDE.md` 引入本文件，Codex 等直接读本文件。�
 
   （2026-11-15，#440、#441）
 - **检查分级**：按 diff 碰了哪些文件定级，取其中最严的一级。
-  1. 界面：只改 `web/static`（样式、文案、纯前端逻辑），不改前端调用的接口、请求或响应格式、数据、迁移和撤销。合并前跑 `node --test tests/*.test.cjs` 和相关定向测试，`tests.test_frontend_architecture`、`tests.test_styleguide_sync` 两条 Python 测试以 PR 上 CI 的「Frontend checker tests」为准（CI 只在非草稿 PR 上跑）；在隔离宿主的浏览器里实际看过，PR 描述附截图或量到的数字。只有 WebKit 才看得出的问题（Safari 17 兼容、WKWebView 的行为）才进虚拟机。不跑本机全量，下一个本来就要跑全量的候选会一并覆盖这些改动。
+  1. 界面：只改 `web/static`（样式、文案、纯前端逻辑），不改前端调用的接口、请求或响应格式、数据、迁移和撤销。合并前跑 `node --test tests/*.test.cjs` 和相关定向测试，`tests.test_frontend_architecture`、`tests.test_styleguide_sync` 两条 Python 测试以 PR 上 CI 的「Frontend checker tests」为准（CI 只在非草稿 PR 上跑）；在隔离宿主的浏览器里实际看过，PR 描述附截图或量到的数字。只有 WebKit 才看得出的问题（Safari 17 兼容、WKWebView 的行为）原来进 macOS 虚拟机看；虚拟机验收 2026-12-02 已停用，现在在 PR 描述里写明没验。不跑本机全量，下一个本来就要跑全量的候选会一并覆盖这些改动。
   2. 普通代码：后端逻辑、桌面外壳、任务、联网等，跑本机全量。
   3. 数据层、迁移、撤销、导入导出、识别结果写入：跑本机全量（含升级测试），涉及安装或首次流程的再做实机验收。
   4. 只改文档（Markdown，不含脚本、配置和代码注释）：不跑全量，只检查相对链接。
@@ -90,15 +90,15 @@ Claude Code 通过 `CLAUDE.md` 引入本文件，Codex 等直接读本文件。�
 - **本机资源**：多个会话并行时，没排队的构建、计时和虚拟机会把机器压满，全量变慢、计时测试误报。所以下面的命令经 agent-collab skill 的 `scripts/collab_run.py` 运行（路径按所在 harness 的 skill 安装位置；没装这个 skill 的环境照常直接运行），各子命令的行为和门槛见[本地验收](docs/LOCAL_CHECKS.md#本机资源排队计时与后台优先级)：
   - 本机同一时间只跑一个重型检查：`tools/check_all.sh` 和单独的 release 构建用 `run`，槽位被占时排队，用 `status` 查看谁在跑。长命令放后台运行，免得排队时被工具超时打断。
   - 计时、性能测量（启动耗时、吞吐、基准）用 `timing`：等重型和虚拟机两个槽都空出、整机 CPU 空闲后才开跑，等待期间不占槽。在别人跑全量、开着虚拟机或机器没闲下来时测出的数字不算数。
-  - 虚拟机用 `run --slot vm`，同一时间只开一台，不测的时候就关掉。从本机经 SSH 发起的 Windows 构建与验收用 `--slot windows`，与本机检查互不阻塞。验收机有两份常驻检出，`windows` 槽同时放行两个作业；要独占验收机的计时和验收加 `--exclusive`。
-  - **检查放哪台机器**：开发会话的定向 Rust 测试和 clippy，只要不碰 macOS 专用代码（`cfg(target_os = "macos")` 的分支），优先放 Windows 验收机跑。必须留在 Mac 的：`cargo fmt --check`（验收机没装 rustfmt）、碰到 macOS 专用代码的编译、clippy 和测试、虚拟机走查要用的 macOS 构建。界面级的两条 Python 测试可以以 PR 上 CI 为准（见「检查分级」）。合入门槛不变，仍是集成会话在 Mac 上跑的本机全量。
+  - 虚拟机用 `run --slot vm`，同一时间只开一台，不测的时候就关掉（macOS 虚拟机验收 2026-12-02 已停用，见「Mac 实机测试」）。从本机经 SSH 发起的 Windows 构建与验收用 `--slot windows`，与本机检查互不阻塞。验收机有两份常驻检出，`windows` 槽同时放行两个作业；要独占验收机的计时和验收加 `--exclusive`。
+  - **检查放哪台机器**：开发会话的定向 Rust 测试和 clippy，只要不碰 macOS 专用代码（`cfg(target_os = "macos")` 的分支），优先放 Windows 验收机跑。必须留在 Mac 的：`cargo fmt --check`（验收机没装 rustfmt）、碰到 macOS 专用代码的编译、clippy 和测试、虚拟机走查要用的 macOS 构建（虚拟机验收 2026-12-02 已停用）。界面级的两条 Python 测试可以以 PR 上 CI 为准（见「检查分级」）。合入门槛不变，仍是集成会话在 Mac 上跑的本机全量。
   - 留在 Mac 的开发编译和定向测试（`cargo build/test/clippy/check`、`python -m unittest`）用 `bg` 以后台优先级运行，不排队，把性能核留给全量和计时；全量、计时和单独的 release 构建本身不降级，经 SSH 在 Windows 机上跑的不受此限。全量在跑时这些命令会慢很多，甚至几乎停住，这是预期的。
   - 在 macOS 上生成数万张及以上的合成图库时，把夹具放在顶层目录名以 `.noindex` 结尾的专用目录，或放在自己的 worktree 里。这样可避免 Spotlight 持续扫描大量图片、占用计时所需的空闲 CPU。（2026-11-18，#457）
   - 重型槽被占时照常写代码、跑小的定向测试；对时间敏感的测试在高负载下失败，先排除负载影响再下结论（#219）。
   - 重型、计时和后台三类命令由钩子按本机配置拦截，没按规定运行时照提示改写即可。
 
   （2026-10-12、2026-10-18、2026-10-19 #240、2026-10-20；检查放哪台机器：2026-11-16 #587）
-- **Mac 实机测试**：在 Mac 上启动 App 做实机测试（图形界面走查、安装、首次流程、Gatekeeper、断网），一律在 macOS 虚拟机里做，不在本机直接启动，以免影响用户日常用的正式版及其图库、设置和钥匙串。`tools/check_all.sh`、单元测试等不启动 App 的检查照旧在本机跑。虚拟机做不了的项目（iCloud 照片、性能数字）先在 Issue 里说明，用户同意后才在本机用隔离目录做。虚拟机经 `collab_run.py run --slot vm` 排队，同一时间只开一台，谁要测谁开，测完关机、删掉副本，母版不动。Windows 只在 x64 验收机上验收，不做 Windows ARM 虚拟机走查。虚拟机怎么用，见[本地验收](docs/LOCAL_CHECKS.md#macos-实机测试虚拟机)。（2026-10-15；不设专门的虚拟机验收会话、不做 Windows ARM 走查：2026-11-22 用户定）
+- **Mac 实机测试**：**macOS 虚拟机验收已停用**（2026-12-02 用户定，本机的 Tart 母版 `illustash-master`、`illustash-sonoma14-master` 已删除）。在 Mac 上启动 App 的实机测试（图形界面走查、安装、首次流程、Gatekeeper、断网）现在不做，也不改到本机直接启动，以免影响用户日常用的正式版及其图库、设置和钥匙串。`tools/check_all.sh`、单元测试等不启动 App 的检查照旧在本机跑。确实要在 Mac 上启动 App 才能确认的，在 Issue 或 PR 里写明没验，由用户决定怎么处理；在本机用隔离目录做仍要用户先同意。Windows 只在 x64 验收机上验收，不做 Windows ARM 虚拟机走查。原来的虚拟机做法留在[本地验收](docs/LOCAL_CHECKS.md#macos-实机测试虚拟机)备查。（2026-10-15；不设专门的虚拟机验收会话、不做 Windows ARM 走查：2026-11-22 用户定；停用虚拟机验收：2026-12-02 用户定）
 - 读不到 GitHub 的代理（禁网沙箱）：由 Lead 把 Issue 正文贴给它，它的进度和结果由 Lead 代写进 PR。
 - 合并到 main、推送标签、关闭别人开的 Issue 由用户决定或明确授权。
 - **界面样式**：写或改 `web/static` 界面前先看样式清单 `tools/styleguide/index.html`（浏览器直接打开，或在仓库根运行 `python3 -m http.server` 后打开 `/tools/styleguide/`）：复用里面现成的变体和类名，不新造类名和新数值；没有合适的，先在 Issue 里问。这页只在开发时用，不进发布包；改了 `app.css` 后重跑 `python3 tools/styleguide/census.py` 更新令牌统计。（2026-11-12，#316、#318）

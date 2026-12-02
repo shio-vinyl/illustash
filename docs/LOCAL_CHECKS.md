@@ -64,7 +64,7 @@
 |---|---|---|
 | 全量、`local_acceptance.py run`、单独的 release 构建 | `collab_run.py run -- <命令>` | 占 heavy 槽，被占时排队 |
 | 计时、性能测量 | `collab_run.py timing -- <命令>` | 等待期间不占槽：先等 heavy 和 vm 都空出、且没有普通 `run` 在排队（有就让它们先走），再等整机 CPU 最近 30 秒平均占用不超过 20%，然后同时占两个槽开始；已开跑的照常跑完。槽位空着、CPU 却累计 15 分钟都没闲下来，就退出 75 并列出最占 CPU 的进程。门槛可在 `run.json` 的 `timing` 一节或用 `--idle-cpu`、`--idle-for`、`--idle-timeout` 调。开跑时 stderr 有一行 `CPU idle: …% busy on average over the last 30s (max …; limit …)`，照抄进 PR 的测量口径 |
-| 虚拟机 | `collab_run.py run --slot vm -- tart run …` | 见下文「macOS 实机测试」 |
+| 虚拟机（2026-12-02 已停用） | `collab_run.py run --slot vm -- tart run …` | 见下文「macOS 实机测试」 |
 | Windows 远端构建与验收 | `collab_run.py run --slot windows -- …` | 与本机槽位互不阻塞。容量 2（本机 `run.json` 的 `slots.windows.capacity`），对应验收机的两份常驻检出，见下文「Windows 验收」；加 `--exclusive` 时等两个位置都空出、一起占下，用于要独占验收机的计时和验收 |
 | 开发期的编译和定向测试 | `collab_run.py bg -- <命令>` | 不排队，直接以后台优先级运行 |
 
@@ -77,7 +77,7 @@
 | 定向 Rust 测试、clippy，不碰 macOS 专用代码 | Windows 验收机（优先） | `collab_run.py run --slot windows -- win_run.sh --steps terms-clippy,terms-test <head>`，步骤名见 `win_run.sh` 开头；另加定向 unittest 用 `--python "tests.x"` |
 | `cargo fmt --check` | Mac | 验收机没装 rustfmt；fmt 不编译，直接跑 |
 | 碰到 macOS 专用代码（`cfg(target_os = "macos")` 的分支）的编译、clippy 和测试 | Mac | `collab_run.py bg -- cargo …` |
-| 虚拟机走查要用的 macOS 构建 | Mac | release 构建，`collab_run.py run -- …` 排 heavy 槽 |
+| 虚拟机走查要用的 macOS 构建（虚拟机验收 2026-12-02 已停用） | Mac | release 构建，`collab_run.py run -- …` 排 heavy 槽 |
 | 界面级的 `tests.test_frontend_architecture`、`tests.test_styleguide_sync` | PR 上的 CI | `ci.yml` 的「Frontend checker tests」一步；CI 只在非草稿 PR 上跑，草稿阶段要看结果就在本机跑 |
 | 合入门槛 | Mac | 集成会话在候选上跑 `tools/check_all.sh`，不变 |
 
@@ -200,7 +200,7 @@ PR 应明确区分“当前 head 上完整执行退出 0”和“当前候选仅
 
 2026-10-18 起，合入 main 由一个集成会话统一做（用户决定见 [AGENTS.md](../AGENTS.md#约定)「合并队列」一条）。起因：各开发会话分别在自己的 PR head 上跑全量，先合进一个，main 就变了，后面改到同一批文件的 PR 都要 rebase 再跑；并行的全量还互相抢机器。
 
-**开发会话**：做完定向检查和需要的平台验收（动了 Windows 专用代码的在验收机上编译和测试，其余以 CI 的 Windows x64 快检为准；界面改动在浏览器里看，WebKit 专有的问题才进虚拟机），在 PR 描述里写明结果和检查级别（界面 / 普通代码 / 数据层 / 只改文档 / 只改测试和工具），转为 Ready 并写「待集成」。不跑本机全量，不合并。推送照 [AGENTS.md](../AGENTS.md#约定)「推送频率」一条：一组相关提交攒成一次推送，被拒或遇到限流时等一会儿再试。
+**开发会话**：做完定向检查和需要的平台验收（动了 Windows 专用代码的在验收机上编译和测试，其余以 CI 的 Windows x64 快检为准；界面改动在浏览器里看，WebKit 专有的问题原来进虚拟机，虚拟机验收 2026-12-02 停用后在 PR 描述里写明没验），在 PR 描述里写明结果和检查级别（界面 / 普通代码 / 数据层 / 只改文档 / 只改测试和工具），转为 Ready 并写「待集成」。不跑本机全量，不合并。推送照 [AGENTS.md](../AGENTS.md#约定)「推送频率」一条：一组相关提交攒成一次推送，被拒或遇到限流时等一会儿再试。
 
 改了 Rust 代码的 PR，转 Ready 之前先对改过的 Cargo 项目跑格式和 clippy（2026-10-19 用户定，#240；起因是第 11 批全量因为一个 PR 没过 `cargo fmt --check` 白跑一次）。参数与 `tools/check_all.sh` 相同：`crates/core`、`crates/platform`、`crates/relation-fft`、`crates/iqdb`、`desktop`、`native/terms` 跑 `cargo fmt --manifest-path <项目>/Cargo.toml --check`；`crates/core`、`crates/platform`、`crates/relation-fft`、`crates/iqdb`、`desktop` 跑 `cargo clippy --locked --manifest-path <项目>/Cargo.toml --all-targets -- -D warnings`，`native/terms` 在 `--all-targets` 后面再加 `--all-features`。clippy 经 `collab_run.py bg` 运行。之后合了最新 main 或又改了代码，要重跑。PR 描述写明在哪个 head 上跑的、结果如何。前后叠着的 PR（例如同一件事拆成几块）在描述里写明顺序。
 
@@ -360,6 +360,8 @@ python3 -m tools.ui_perf report .perf.noindex/runs/<时间>                 # �
 **改版后**：依赖页面结构的部分（入口地址、就绪标志、滚动容器、怎么开大图和翻页、怎么触发同步）只在 `probe.js` 开头的 `PAGES` 里，界面改了只改那几行；场景和指标不动，改前改后才能比。离线部分的检查是 `tests/test_ui_perf.py`。
 
 ## macOS 实机测试（虚拟机）
+
+> **已停用（2026-12-02 用户定）**：本机的 Tart 母版 `illustash-master`、`illustash-sonoma14-master` 已删除，不再做 macOS 虚拟机验收，也不改到本机直接启动 App。需要在 Mac 上启动 App 才能确认的，在 Issue 或 PR 里写明没验，由用户决定。规则见 [AGENTS.md](../AGENTS.md#约定)「Mac 实机测试」一条。本节以下是停用前的做法，留作参考；要恢复，得先重新下载镜像、重建母版。
 
 2026-10-15 起，在 Mac 上启动 App 的实机测试都在 [Tart](https://tart.run) 虚拟机里做（用户决定见 [AGENTS.md](../AGENTS.md#约定)「Mac 实机测试」一条）。虚拟机有自己的用户目录、应用数据和钥匙串，碰不到本机正式版的数据；本机只被占用磁盘，以及运行时的 CPU 和内存。
 

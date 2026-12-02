@@ -120,7 +120,7 @@ stderr 每行最多取前 4 KiB 在内存识别，未知非空行只记未分类
    - **macOS**：只发 Apple 芯片（arm64）版，有 Intel 用户反馈时再考虑通用二进制（2026-10-20 用户定）。`collab_run.py run -- python3 packaging/build.py --research --ort-dylib FILE --ort-licenses DIR --output NEW_PATH --macos-desktop-compute packaging/desktop-compute`，再在 `desktop/` 运行 `collab_run.py run -- cargo tauri build --bundles app --config ../packaging/tauri-full-macos.json`。产物在 `desktop/target/release/bundle/macos/Illustash.app`，只有链接器给主程序加的临时签名，整个包没有封签：`codesign --verify --deep --strict` 报 “code has no resources but signature indicates they must be present”。以前虚拟机验收用的包都补签过，没有验证过不补签的包在 Gatekeeper 下的表现，所以先拷出来补签整个包：`codesign --force --deep -s - Illustash.app`，再用 `codesign --verify --deep --strict Illustash.app` 核对通过（`codesign -dv` 显示 `Signature=adhoc` 和 `Sealed Resources`）。之后用 `ditto -c -k --keepParent Illustash.app Illustash_X.Y.Z_aarch64.zip` 压成 zip 发布，#7、#192 和 0.1.0 的虚拟机验收用的都是这样补签过的 zip。应用内更新（#279）用的包另外打：`python3 tools/updater_release.py pack-mac Illustash.app Illustash_X.Y.Z_aarch64.app.tar.gz`（第一层是 `Illustash.app/`，不带扩展属性），和 zip 来自同一个补签过的 `Illustash.app`。`--ort-dylib`、`--ort-licenses` 取自 PyPI 上 `onnxruntime` 1.30.0 的 macOS arm64 wheel，取法和哈希见 [安装与平台](BACKEND_TASKS.md#独立安装与可选计算包)「macOS 的 CPU ONNX Runtime」。
    - **Windows x64**：在 Windows 验收机上检出发布提交，从本机经 SSH 发起，外面包 `collab_run.py run --slot windows --`：`python packaging/build.py --research --openblas-site DIR --ort-dylib FILE --ort-licenses DIR --directml DIR --output NEW_PATH --desktop-compute packaging/desktop-compute`，再在 `desktop/` 运行 `cargo tauri build --bundles nsis --config ../packaging/tauri-full.json`。只发 NSIS 安装包 `Illustash_X.Y.Z_x64-setup.exe`（当前用户安装），不发 MSI；应用内更新下载的也是这个文件。ONNX Runtime（带 DirectML）的构建办法和 `--directml` 取哪个目录见 [安装与平台](BACKEND_TASKS.md#独立安装与可选计算包)。
 5. **两个平台验收**：用要发布的那个文件验收，只用合成数据。
-   - **macOS** 在 Tart 虚拟机里做（做法见 [macOS 实机测试](LOCAL_CHECKS.md#macos-实机测试虚拟机)，经 `collab_run.py run --slot vm` 占 vm 槽）：新建标准用户，用虚拟机里的 Safari 下载 zip（带上隔离标记），装进「应用程序」，按 [装不上、打不开怎么办](INSTALL.md#macos) 放行；之后核对关于页的版本是 X.Y.Z、构建号是发布提交的短哈希且不带 `-dirty`，下载模型，建合成图库，同步并识别。标准用户往 `/Applications` 里放东西、在「隐私与安全性」里点「仍要打开」，系统都要输入密码；代理会话不往系统密码框里输密码，所以 0.1.0 是这样做的（去隔离标记这一步用户 2026-11-14 同意）：装进标准用户自己的 `~/Applications`，确认打开时提示「未打开」、「隐私与安全性」里出现「仍要打开」按钮，然后用 `xattr -dr com.apple.quarantine` 去掉隔离标记再打开，验收记录里写明放行这一步没有走。仓库公开前，模型 Release `wd-coreml-v1` 不登录访问返回 404，macOS 上 WD 加速文件的下载会显示「github.com: HTTP 404」，原始模型照常下载、识别照常进行；这一项在仓库公开后按 #190 的清单补验。
+   - **macOS**：**虚拟机验收已停用（2026-12-02 用户定）**，本机的 Tart 母版已删除。发布时不再做 macOS 安装验收，在发布 Issue 里写明 macOS 这一项没验。以下是停用前的做法，留作参考：在 Tart 虚拟机里做（做法见 [macOS 实机测试](LOCAL_CHECKS.md#macos-实机测试虚拟机)，经 `collab_run.py run --slot vm` 占 vm 槽）：新建标准用户，用虚拟机里的 Safari 下载 zip（带上隔离标记），装进「应用程序」，按 [装不上、打不开怎么办](INSTALL.md#macos) 放行；之后核对关于页的版本是 X.Y.Z、构建号是发布提交的短哈希且不带 `-dirty`，下载模型，建合成图库，同步并识别。标准用户往 `/Applications` 里放东西、在「隐私与安全性」里点「仍要打开」，系统都要输入密码；代理会话不往系统密码框里输密码，所以 0.1.0 是这样做的（去隔离标记这一步用户 2026-11-14 同意）：装进标准用户自己的 `~/Applications`，确认打开时提示「未打开」、「隐私与安全性」里出现「仍要打开」按钮，然后用 `xattr -dr com.apple.quarantine` 去掉隔离标记再打开，验收记录里写明放行这一步没有走。仓库公开前，模型 Release `wd-coreml-v1` 不登录访问返回 404，macOS 上 WD 加速文件的下载会显示「github.com: HTTP 404」，原始模型照常下载、识别照常进行；这一项在仓库公开后按 #190 的清单补验。
    - **Windows** 在 Windows 验收机上做：装 NSIS 包，同样核对关于页、下载模型、建合成图库、同步并识别。验收机装着开发工具链，不是干净系统；首发只在验收机上验收，干净系统上的安装和 SmartScreen 拦截等内测反馈（2026-10-20 用户定）。
    - 从第二次发布起，两边都在装了上一个 Release 的环境里覆盖安装，确认 [更新到新版本之后](INSTALL.md#更新到新版本之后) 写的仍然成立（「下载并重启」要等 Release 公开后才查得到，在第 10 步验）；升级图库格式的版本，再用上一个版本建的合成图库走一遍界面里的升级（#193）。
    - 验收发现问题时，修复照常走 PR；还没打 tag 的版本号不用改，发布提交换成修复合入后的 main 提交，从第 3 步重来。
@@ -160,7 +160,7 @@ stderr 每行最多取前 4 KiB 在内存识别，未知非空行只记未分类
 发布会话在发布 Issue 记下比较的两个提交、三个格式版本、覆盖改动的候选及全量结果，再列出本次需要的 Windows 检查。任一条件不满足就走上面的完整流程。符合条件时，只调整以下三步：
 
 - **第 3 步**可复用该候选的本机全量，同时核对发布提交与它的差异、运行版本一致性检查。有 Windows 专用代码、平台层、桌面外壳或打包改动时，在验收机上对发布提交跑 Windows 完整回归；其他情况核对 Windows x64 快检。比较 Windows 改动时，排除第 2 步的纯版本号同步。
-- **第 5 步**在 macOS 虚拟机和 Windows x64 验收机上各从上一正式版做一次应用内更新。确认更新成功、关于页版本正确、已有合成图库能打开，并走查本版改动涉及的功能。复用上一版的安装和模型。
+- **第 5 步**在 Windows x64 验收机上从上一正式版做一次应用内更新（macOS 虚拟机验收 2026-12-02 已停用，macOS 这一项在发布 Issue 里写明没验）。确认更新成功、关于页版本正确、已有合成图库能打开，并走查本版改动涉及的功能。复用上一版的安装和模型。
 - **第 9 步**沿用 Release 说明格式，列出本版修复。其余步骤照常办理，包括依赖审计、两平台打包、签名与哈希核对，以及第 10 步从上一版检查更新。首次试行结果写入该次发布 Issue。
 
 #### 更新签名密钥
@@ -217,7 +217,7 @@ stderr 每行最多取前 4 KiB 在内存识别，未知非空行只记未分类
 5. 离线包：`python3 tools/pack_catalog.py offline --catalog packs.json --file wd-extension-v2.bin --file A-longtail-p75.zip --output character-pack-0.2-offline.zip`，要附许可文本时加 `--extra LICENSE-2.0.txt` 等。
 6. 版本的 Release（用户授权后）：`gh release create character-pack-0.2 --draft --latest=false --title … --notes-file … <新增的组成部分文件> character-pack-0.2-offline.zip`，核对后公开。**先公开文件，再更新目录**：目录指向的文件必须已经下得到。
 7. 更新目录（用户授权后）：`gh release upload packs packs.json packs.json.sig --clobber`；第一次用 `gh release create packs --latest=false --title "Illustash 角色资料包目录" --notes … packs.json packs.json.sig`。
-8. 核对：`curl -sL https://github.com/shio-vinyl/illustash/releases/download/packs/packs.json | python3 -m json.tool` 能读到新序号；`python3 tools/pack_catalog.py verify` 下载下来的两个文件通过；在虚拟机里点「检查更新」，卡片上出现「有新版本」，下载、换包、撤回各走一遍。
+8. 核对：`curl -sL https://github.com/shio-vinyl/illustash/releases/download/packs/packs.json | python3 -m json.tool` 能读到新序号；`python3 tools/pack_catalog.py verify` 下载下来的两个文件通过；在虚拟机里点「检查更新」（macOS 虚拟机 2026-12-02 已停用，在哪台机器上点，先问用户），卡片上出现「有新版本」，下载、换包、撤回各走一遍。
 
 ## 图库包
 
